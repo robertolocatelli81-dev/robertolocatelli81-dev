@@ -24,6 +24,8 @@ EXCLUDED = {
     "aee-verifier": "row added with 0.3.0, which follows the agent-evidence-vectors 0.38.0 verdict contract "
                     "(measured 2026-11-25: 0.2.0 reads 0/288 as is)",
     "omega-rwawatch": "a monitor of public data, not a verifier package; listed in TRACK_RECORD if others use it",
+    "omega-nucleo-comune": "the common core vendored into the works with a sha256 manifest (nucleo_sync.py), not a "
+                           "verifier package",
 }
 
 
