@@ -66,6 +66,10 @@ and I am accountable for it.
   merged; changelog: «Reported, with the fix, by @robertolocatelli81-dev.» Maintainer: «the full scan against a
   charge-basis reference, the trail to the scipy issues, and a patch that was ready to apply made this a pleasure
   to fix.» ([comment](https://github.com/qiskit-community/qiskit-metal/issues/1252#issuecomment-6901786321))
+- **sbomify**: [issue #2023](https://github.com/sbomify/sbomify/issues/2023) (the Cyber Resilience Act report endpoints
+  answered 200 to an unknown top-level key and dropped it), fixed in [PR #2157](https://github.com/sbomify/sbomify/pull/2157),
+  merged on 2026-12-10: «Fixes #2023.» and «The CRA report endpoints took a misspelled top-level key, dropped it, and
+  answered as if the request worked.» (read on 2026-12-11)
 - **DCMTK (OFFIS)**: commit [d23d76b](https://github.com/DCMTK/dcmtk/commit/d23d76b34493) «Correctly print cert
   validity dates after 2049»: «Thanks to Roberto Locatelli for the bug report and fix.»
 - **giskard09/argentum-core**, `CHANGELOG.md` (2026-09-23): the `"tool"` / `tool_name` defect in the
