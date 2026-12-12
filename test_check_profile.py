@@ -463,7 +463,10 @@ class CountsFollowTheRelease(CheckVersions):
         self.assertEqual(self.run_on(after)[0], 0)
 
     def test_a_release_readme_without_the_line_is_an_error_never_a_pass(self):
-        for text in ("", "Current set: 85 vectors\n", "Current set: **85 vectors — 34 `accept`, 51 `reject`**\n" * 2):
+        for text in ("", "Current set: 85 vectors\n", "Current set: **85 vectors — 34 `accept`, 51 `reject`**\n" * 2,
+                     "Current set: ** vectors — 34 `accept`, 51 `reject`**\n",      # a number missing: not an empty count
+                     "Current set: **85 vectors — `accept`, 51 `reject`**\n",
+                     "Current set: **85 vectors — 34 `accept`,  `reject`**\n"):
             RELEASE_README[self.X] = text
             self.assertEqual(self.run_on(README)[0], 1, repr(text))
             code, out, after = self.write_on(README)
@@ -472,7 +475,11 @@ class CountsFollowTheRelease(CheckVersions):
     def test_a_row_without_the_count_or_with_two_is_an_error(self):
         for page in (swap(README, "84 vectors (34 accept, 50 reject)", "many vectors"),
                      swap(README, "84 vectors (34 accept, 50 reject)",
-                          "84 vectors (34 accept, 50 reject), 84 vectors (34 accept, 50 reject)")):
+                          "84 vectors (34 accept, 50 reject), 84 vectors (34 accept, 50 reject)"),
+                     swap(README, "84 vectors (34 accept, 50 reject)", "x84 vectors (34 accept, 50 reject)"),   # not a word
+                     swap(README, "84 vectors (34 accept, 50 reject)", " vectors (34 accept, 50 reject)"),
+                     swap(README, "84 vectors (34 accept, 50 reject)", "84 vectors ( accept, 50 reject)"),
+                     swap(README, "84 vectors (34 accept, 50 reject)", "84 vectors (34 accept,  reject)")):
             self.assertEqual(self.run_on(page)[0], 1)
             code, out, after = self.write_on(page)
             self.assertEqual((code, after), (1, page))

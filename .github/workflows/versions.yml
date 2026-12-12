@@ -75,7 +75,7 @@ jobs:
         run: |
           python3 check_versions.py README.md
           python3 check_profile.py README.md TRACK_RECORD.md
-      - name: Commit README.md if a version changed
+      - name: Commit README.md if a version or a count changed
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -87,7 +87,7 @@ jobs:
           blob="$(git rev-parse HEAD:README.md)"
           base64 -w0 README.md > "$RUNNER_TEMP/readme.b64"
           gh api -X PUT "repos/$REPO/contents/README.md" \
-            -f message="README: version column set to the newest releases ($changed)" \
+            -f message="README: versions and counts set to the newest releases ($changed)" \
             -F content=@"$RUNNER_TEMP/readme.b64" -f sha="$blob" -f branch="$BRANCH" --jq '.commit.sha'
       - name: Every public repository with a release is a row of the table, or excluded by name
         env:
