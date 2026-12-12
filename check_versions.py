@@ -6,7 +6,9 @@ v1.3.0 released. A table row that links a repository of this account and whose v
 mismatch too, and so is a table with no row at all: before 2026-11-16 such a row was skipped in silence and the run
 said `mismatches: 0` (measured: test_check_profile.py, class CheckVersions). Read-only, unless `--write` is given
 (update(), below): then the version column of the file is rewritten. `--missing` (missing(), below) checks the other
-direction: every public repository of this account with a release is a row of the table or is in EXCLUDED."""
+direction: every public repository of this account with a release is a row of the table or is in EXCLUDED.
+Since 2026-12-12 the numbers of COUNTS (below) follow the release too: checked and, with --write, rewritten."""
+import base64
 import json
 import re
 import subprocess
@@ -15,6 +17,39 @@ import sys
 OWNER = "robertolocatelli81-dev"
 LINKED = re.compile(r"^\| \[[^\]]+\]\(https://github\.com/" + re.escape(OWNER) + r"/")
 ROW = re.compile(r"^\| \[(?P<repo>[A-Za-z0-9_.-]+)\]\(https://github\.com/" + OWNER + r"/(?P=repo)\) \|.*\| (?P<ver>\d+\.\d+\.\d+)( ·|\s*\|)")
+
+
+# Numbers in a row's description that follow a release (2026-12-12: the table said «84 vectors (34 accept, 50 reject)»
+# for x402-signature-vectors while v1.6.0 and v1.6.1 have 85, 34 and 51; nothing compared them). Repository -> (the line
+# its own README carries at the release tag, which its own gate tools/check_docs.py recomputes from the vectors; the
+# same numbers as the row writes them; the row's form). Closed: a line missing on either side, or found twice, is an
+# error, never a pass.
+COUNTS = {
+    "x402-signature-vectors": (
+        re.compile(r"Current set: \*\*([0-9]+) vectors — ([0-9]+) `accept`, ([0-9]+) `reject`\*\*"),
+        re.compile(r"\b([0-9]+) vectors \(([0-9]+) accept, ([0-9]+) reject\)"),
+        "{} vectors ({} accept, {} reject)"),
+}
+
+
+def release_readme(repo: str) -> str:
+    """README.md of the repository at its newest release tag (network)."""
+    tag = subprocess.run(["gh", "api", f"repos/{OWNER}/{repo}/releases/latest", "-q", ".tag_name"],
+                         capture_output=True, text=True, check=True).stdout.strip()
+    b64 = subprocess.run(["gh", "api", f"repos/{OWNER}/{repo}/contents/README.md?ref={tag}", "-q", ".content"],
+                         capture_output=True, text=True, check=True).stdout
+    return base64.b64decode(b64).decode("utf-8")
+
+
+def counts(repo: str, line: str):
+    """(numbers in the row, numbers of the release, error or None) for a repository of COUNTS."""
+    source, row, _ = COUNTS[repo]
+    in_row, in_release = row.findall(line), source.findall(release_readme(repo))
+    if len(in_row) != 1:
+        return None, None, f"{len(in_row)} matches of the count in the row (one expected)"
+    if len(in_release) != 1:
+        return in_row[0], None, f"{len(in_release)} matches of the count in the release README (one expected)"
+    return in_row[0], in_release[0], None
 
 
 # Public repositories of this account that have a release and are, on purpose, not rows of the table: name -> reason.
@@ -69,6 +104,12 @@ def main(path: str) -> int:
             ok = tag == ver
             bad += 0 if ok else 1
             print(json.dumps({"repo": repo, "table": ver, "latest_release": tag, "ok": ok}))
+            if repo in COUNTS:
+                have, want, err = counts(repo, line)
+                ok = err is None and have == want
+                bad += 0 if ok else 1
+                print(json.dumps({"repo": repo, "counts_table": have, "counts_release": want, "ok": ok,
+                                  **({"why": err} if err else {})}))
     if not rows:
         bad += 1
         print(json.dumps({"ok": False, "why": "no table row read: nothing was checked"}))
@@ -81,8 +122,9 @@ SEMVER = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+\Z")   # ASCII digits only: \d also 
 
 
 def update(path: str) -> int:
-    """--write (2026-11-23): sets the version column of each table row to the newest release, and nothing else (the
-    descriptions are claims and stay with a person). Exit 0 with or without a change; exit 1, file untouched, when a
+    """--write (2026-11-23): sets the version column of each table row to the newest release and, since 2026-12-12, the
+    numbers of COUNTS to those of the release README; nothing else (the rest of a description is a claim and stays with
+    a person). Exit 0 with or without a change; exit 1, file untouched, when a
     row cannot be read or a release tag is not X.Y.Z."""
     with open(path, encoding="utf-8", newline="") as fh:   # newline="": line endings are kept as they are
         lines = fh.readlines()
@@ -103,6 +145,15 @@ def update(path: str) -> int:
         if tag != m.group("ver"):
             line = line[:m.start("ver")] + tag + line[m.end("ver"):]
             changed.append(f"{m.group('repo')} {m.group('ver')} -> {tag}")
+        if m.group("repo") in COUNTS:
+            have, want, err = counts(m.group("repo"), line)
+            if err:
+                print(json.dumps({"repo": m.group("repo"), "ok": False, "why": err}))
+                return 1
+            if have != want:
+                c = COUNTS[m.group("repo")][1].search(line)
+                line = line[:c.start()] + COUNTS[m.group("repo")][2].format(*want) + line[c.end():]
+                changed.append(f"{m.group('repo')} counts {'/'.join(have)} -> {'/'.join(want)}")
         out.append(line)
     if not rows:
         print(json.dumps({"ok": False, "why": "no table row read: nothing was updated"}))

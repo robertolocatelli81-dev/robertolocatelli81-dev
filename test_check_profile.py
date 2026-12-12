@@ -27,6 +27,10 @@ def read(*name):
 README, TRACK = read("testdata", "README.md"), read("testdata", "TRACK_RECORD.md")
 LIVE_README, LIVE_TRACK = read("README.md"), read("TRACK_RECORD.md")
 
+# The release READMEs check_versions.COUNTS reads, offline: the numbers the frozen page writes, unless a test changes them.
+RELEASE_README = {"x402-signature-vectors": "Current set: **84 vectors — 34 `accept`, 50 `reject`** (v1.6.0)\n"}
+check_versions.release_readme = lambda repo: RELEASE_README[repo]
+
 
 def states(readme=README, track=TRACK, corpus=None):
     return {d["claim"]: d["state"] for d in check_profile.claims(readme, track, corpus)}
@@ -427,6 +431,51 @@ class CheckVersions(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("nothing was checked", out)
 
+
+
+class CountsFollowTheRelease(CheckVersions):
+    """COUNTS (2026-12-12): the profile said 84/34/50 for x402-signature-vectors while v1.6.1 has 85/34/51."""
+    X = "x402-signature-vectors"
+
+    def setUp(self):
+        self.saved = RELEASE_README[self.X]
+
+    def tearDown(self):
+        RELEASE_README[self.X] = self.saved
+
+    def test_the_frozen_page_agrees_with_its_release(self):          # the baseline of the mutants below
+        code, out = self.run_on(README)
+        self.assertEqual(code, 0)
+        self.assertIn('"counts_table": ["84", "34", "50"]', out)
+
+    def test_a_release_with_other_numbers_is_a_mismatch(self):
+        RELEASE_README[self.X] = "Current set: **85 vectors — 34 `accept`, 51 `reject`** (v1.6.1)\n"
+        code, out = self.run_on(README)
+        self.assertEqual(code, 1)
+        self.assertIn("mismatches: 1", out)
+
+    def test_write_sets_the_numbers_of_the_release_and_nothing_else(self):
+        RELEASE_README[self.X] = "Current set: **85 vectors — 34 `accept`, 51 `reject`** (v1.6.1)\n"
+        code, out, after = self.write_on(README)
+        self.assertEqual(code, 0)
+        self.assertIn("x402-signature-vectors counts 84/34/50 -> 85/34/51", out)
+        self.assertEqual(after, swap(README, "84 vectors (34 accept, 50 reject)", "85 vectors (34 accept, 51 reject)"))
+        self.assertEqual(self.run_on(after)[0], 0)
+
+    def test_a_release_readme_without_the_line_is_an_error_never_a_pass(self):
+        for text in ("", "Current set: 85 vectors\n", "Current set: **85 vectors — 34 `accept`, 51 `reject`**\n" * 2):
+            RELEASE_README[self.X] = text
+            self.assertEqual(self.run_on(README)[0], 1, repr(text))
+            code, out, after = self.write_on(README)
+            self.assertEqual((code, after), (1, README), repr(text))
+
+    def test_a_row_without_the_count_or_with_two_is_an_error(self):
+        for page in (swap(README, "84 vectors (34 accept, 50 reject)", "many vectors"),
+                     swap(README, "84 vectors (34 accept, 50 reject)",
+                          "84 vectors (34 accept, 50 reject), 84 vectors (34 accept, 50 reject)")):
+            self.assertEqual(self.run_on(page)[0], 1)
+            code, out, after = self.write_on(page)
+            self.assertEqual((code, after), (1, page))
 
 
 class MissingRows(unittest.TestCase):
