@@ -312,6 +312,27 @@ class CheckVersions(unittest.TestCase):
         finally:
             check_versions.latest_tag = old
 
+    def test_the_track_record_follows_the_drafts_and_the_merged_pulls(self):
+        with open(os.path.join(HERE, "TRACK_RECORD.md"), encoding="utf-8") as fh:
+            text = fh.read()
+        drafts, pulls = dict(check_versions.DRAFT.findall(text)), set(check_versions.PULL.findall(
+            text.split("\n## Pull requests merged in others' repositories\n")[1].split("\n## ")[0]))
+        self.assertEqual((len(drafts), len(pulls)), (3, 7))
+        one = sorted(drafts)[0]
+        old = check_versions.draft_revision, check_versions.merged_pulls
+        try:
+            for page, revs, merged, want in (
+                    (text, drafts, pulls, 0), (text, dict(drafts, **{one: "99"}), pulls, 1),
+                    (text, drafts, pulls | {("a/b", "1")}, 1), (text, drafts, set(sorted(pulls)[1:]), 1),
+                    (text.replace("Internet-Draft `draft-", "Internet-Draft `Draft-", 1), drafts, pulls, 1), ("", drafts, pulls, 1)):
+                check_versions.draft_revision, check_versions.merged_pulls = revs.__getitem__, lambda m=merged: m
+                with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+                    with open(os.path.join(d, "t.md"), "w", encoding="utf-8") as fh:
+                        fh.write(page)
+                    self.assertEqual(check_versions.track(os.path.join(d, "t.md")), want)
+        finally:
+            check_versions.draft_revision, check_versions.merged_pulls = old
+
     def test_both_scripts_read_the_same_seven_rows(self):
         a = [l for l in README.splitlines() if check_versions.ROW.match(l)]
         b = [l for l in README.splitlines() if check_profile.ROW.match(l)]

@@ -8,7 +8,7 @@ and I am accountable for it.
 
 ## Named in specifications
 
-- **IETF Internet-Draft `draft-krausz-verification-state-03`** (an individual draft, not a standard), x402 evidence-record
+- **IETF Internet-Draft `draft-krausz-verification-state-04`** (an individual draft, not a standard; read again on 2026-12-31), x402 evidence-record
   work: «The split between keys a relying party happens to hold and a list it declares complete is Roberto Locatelli's
   (x402 TSC issue #4, 2026-09-24).» The draft also records my review inputs and my reproduction of the first
   from-scratch cold build. [datatracker](https://datatracker.ietf.org/doc/draft-krausz-verification-state/)

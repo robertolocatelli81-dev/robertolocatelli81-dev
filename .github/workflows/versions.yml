@@ -34,6 +34,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 check_versions.py --missing README.md
+      - name: TRACK_RECORD.md names the newest revision of each draft and every merged pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 check_versions.py --track TRACK_RECORD.md
   prose-matches-table-and-track-record:
     # Offline: the counts and names the README states («all seven», «three IETF Internet-Drafts», «seven pull requests»,
     # the «Start here» packages…) against the table and TRACK_RECORD.md; first the tests, so that a check that can no

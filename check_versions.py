@@ -13,6 +13,7 @@ import json
 import re
 import subprocess
 import sys
+import urllib.request
 
 OWNER = "robertolocatelli81-dev"
 LINKED = re.compile(r"^\| \[[^\]]+\]\(https://github\.com/" + re.escape(OWNER) + r"/")
@@ -192,10 +193,51 @@ def missing(path: str) -> int:
     return 1 if bad else 0
 
 
+DRAFT = re.compile(r"^- \*\*IETF Internet-Draft `(draft-[a-z0-9-]+)-([0-9]{2})`\*\*", re.M)
+PULL = re.compile(r"\(https://github\.com/([\w.-]+/[\w.-]+)/pull/([0-9]+)\)")
+
+
+def draft_revision(name: str) -> str:
+    with urllib.request.urlopen(f"https://datatracker.ietf.org/api/v1/doc/document/{name}/?format=json", timeout=30) as r:
+        return json.load(r)["rev"]
+
+
+def merged_pulls() -> set:
+    """{(repository, number)} of the pull requests of this account merged in repositories of others."""
+    out = subprocess.run(["gh", "api", "--paginate", "-X", "GET", "search/issues", "-f",
+                          f"q=author:{OWNER} is:pr is:merged -user:{OWNER}", "-f", "per_page=100", "-q",
+                          '.items[] | [(.repository_url | sub(".*/repos/"; "")), .number] | @tsv'],
+                         capture_output=True, text=True, check=True).stdout
+    return {tuple(l.split("\t")) for l in out.splitlines()}
+
+
+def track(path: str) -> int:
+    """--track (2026-12-31): exit 1 when a draft named in TRACK_RECORD.md has a newer revision (a person reads the quote
+    again), or when its list of merged pull requests is not the one GitHub gives."""
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    drafts, parts = DRAFT.findall(text), text.split("\n## Pull requests merged in others' repositories\n")
+    if not drafts or len(drafts) != text.count("IETF Internet-Draft `") or len(parts) != 2:
+        print(json.dumps({"ok": False, "why": "the drafts or the pull requests cannot be read: nothing was checked"}))
+        return 1
+    bad = 0
+    for name, said in drafts:
+        now = draft_revision(name)
+        bad += now != said
+        print(json.dumps({"draft": name, "said": said, "newest": now, "ok": now == said}))
+    said, now = set(PULL.findall(parts[1].split("\n## ")[0])), merged_pulls()
+    for repo, n in sorted(said ^ now):
+        bad += 1
+        print(json.dumps({"pull": f"{repo}#{n}", "ok": False, "why": "listed, not merged" if (repo, n) in said else "merged, not listed"}))
+    print("pull requests:", len(said), "mismatches:", bad)
+    return 1 if bad else 0
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
-    mode = args[0] if args[:1] in (["--write"], ["--missing"]) else None
+    mode = args[0] if args[:1] in (["--write"], ["--missing"], ["--track"]) else None
     rest = args[1:] if mode else args
     if len(rest) > 1 or any(a.startswith("-") for a in rest):   # an argument that is not understood is an error
-        sys.exit("usage: check_versions.py [--write | --missing] [README.md]")
-    sys.exit({"--write": update, "--missing": missing, None: main}[mode](rest[0] if rest else "README.md"))
+        sys.exit("usage: check_versions.py [--write | --missing | --track] [FILE]")
+    sys.exit({"--write": update, "--missing": missing, "--track": track, None: main}[mode](
+        rest[0] if rest else "TRACK_RECORD.md" if mode == "--track" else "README.md"))
